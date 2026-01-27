@@ -7,39 +7,63 @@ function generateCard() {
     let inputWeaponRarity = document.getElementById("inputWeaponRarity").value
     let inputWeaponText = document.getElementById("inputWeaponText").value
     let inputWeaponType = document.getElementById("inputWeaponType").value
+
+    // Generate the back card (always)
     cardGenerator()
-    if(document.getElementById("uploadImage").value==''){}else{
+
+    // Generate the front card with image (only if image is uploaded)
+    if (document.getElementById("uploadImage").value != '') {
         cardGeneratorFront(file)
     }
-    
-    
-    let weaponName = document.getElementById("weaponName")
-    weaponName.innerHTML = inputWeaponName
 
+    // Update all weapon name elements (handles both cards if image is present)
+    let weaponNames = document.querySelectorAll("#weaponName")
+    weaponNames.forEach(element => {
+        element.innerHTML = inputWeaponName
+    })
+
+    // Update weapon rarity (only in back card)
     let weaponRarity = document.getElementById("weaponRarity")
-    weaponRarity.innerHTML = inputWeaponRarity
-
-    let weaponText = document.getElementById("weaponText")
-    weaponText.innerHTML = inputWeaponText
-
-    let weaponType = document.getElementById("weaponType")
-    weaponType.innerHTML = inputWeaponType
-    
-    let frontFooter = document.getElementsByClassName("weaponNameText")
-    for(var i = 0; i < frontFooter.length; i++) {
-        frontFooter[i].innerHTML =inputWeaponName;
+    if (weaponRarity) {
+        weaponRarity.innerHTML = inputWeaponRarity
     }
-    
-    html2canvas(document.querySelector("#cardSave")).then(canvas => {
-        document.getElementById("outputCard").appendChild(canvas)
-        canvas.setAttribute('id', weaponName.innerHTML);
-    });
-    document.getElementById("cardSave").style.display = "none"
-    document.getElementById("frontSave").style.display = "none"
-    document.getElementById("saveCard").style.display = "block"
-    document.getElementById("previewImg").style.display = "block"
+
+    // Update weapon text (only in back card) - preserve line breaks
+    let weaponText = document.getElementById("weaponText")
+    if (weaponText) {
+        weaponText.innerHTML = inputWeaponText.replace(/\n/g, '<br>')
+    }
+
+    // Update weapon type (only in back card)
+    let weaponType = document.getElementById("weaponType")
+    if (weaponType) {
+        weaponType.innerHTML = inputWeaponType
+    }
+
+    // Update front card footer (only if it exists)
+    let frontFooter = document.getElementsByClassName("weaponNameText")
+    for (var i = 0; i < frontFooter.length; i++) {
+        frontFooter[i].innerHTML = inputWeaponName;
+    }
+
+    // Render the cards to canvas after DOM updates
+    setTimeout(() => {
+        html2canvas(document.querySelector("#cardSave")).then(canvas => {
+            document.getElementById("outputCard").appendChild(canvas)
+            canvas.setAttribute('id', inputWeaponName || 'card');
+
+            // Hide the cardSave after rendering
+            document.getElementById("cardSave").style.display = "none"
+        });
+
+        document.getElementById("saveCard").style.display = "block"
+        document.getElementById("previewImg").style.display = "block"
+    }, 100);
 
 }
+
+
+
 function saveCard() {
     let weaponName = document.getElementById("weaponName").innerHTML
     var dataURL = document.getElementById(weaponName).toDataURL("image/jpeg")
@@ -57,8 +81,8 @@ function downloadImage(data, filename = weaponName.innerHTML + '.jpeg') {
 function uploadImage() {
     const input = document.getElementById("uploadImage")
 
-    if(input.files){
-        file=input.files
+    if (input.files) {
+        file = input.files
     }
 }
 

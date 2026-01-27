@@ -16,10 +16,8 @@
 <body>
     <div id="textandImage">
         <div id="container">
-
-         
-                <label>Magic Item Name: </label>
-                <input type="text" id="inputWeaponName" />
+            <label>Magic Item Name: </label>
+            <input type="text" id="inputWeaponName" />
             <div class="block">
                 <label>Rarity: </label>
                 <input type="text" id="inputWeaponRarity" />
@@ -41,15 +39,15 @@
 
             <button id="generateCard" onclick="generateCard()">Generate Card</button>
         </div>
+
+        <div id="previewContainer">
+            <h4 id="previewImg">Card Preview</h4>
+            <div id="outputCard"></div>
+            <button id="saveCard" onclick="saveCard()">Download Card</button>
+        </div>
+
         <div id="cardSave"> </div>
         <div id="frontSave"> </div>
-
-        <h4 id="previewImg">Card Preview</h4>
-        <div id="outputCard"></div>
-        
-
-
-        <button id="saveCard" onclick="saveCard()">Download Card</button>
     </div>
 </body>
 
