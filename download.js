@@ -1,148 +1,165 @@
-var file = '';
-function generateCard() {
-    document.getElementById("outputCard").innerHTML = '';
-    document.getElementById("cardSave").innerHTML = '';
-    document.getElementById("cardSave").style.display = "block"
-    let inputWeaponName = document.getElementById("inputWeaponName").value
-    let inputWeaponRarity = document.getElementById("inputWeaponRarity").value
-    let inputWeaponText = document.getElementById("inputWeaponText").value
-    let inputWeaponType = document.getElementById("inputWeaponType").value
+const $ = (id) => document.getElementById(id);
+const CARD = { width: 240, height: 336 };
+const EXPORT_SCALE = 3;      // 288 dots per inch at 2.5 x 3.5 in, on every device
+const LINE = 11;             // height of a description line on the card, in px
+const picture = { name: "", src: "" };
 
-    // Generate the back card (always)
-    cardGenerator()
+/* ===== Filling in the card ===== */
 
-    // Generate the front card with image (only if image is uploaded)
-    if (document.getElementById("uploadImage").value != '') {
-        cardGeneratorFront(file)
-    }
-
-    // Update all weapon name elements (handles both cards if image is present)
-    let weaponNames = document.querySelectorAll("#weaponName")
-    weaponNames.forEach(element => {
-        element.innerHTML = inputWeaponName
-    })
-
-    // Update weapon rarity (only in back card)
-    let weaponRarity = document.getElementById("weaponRarity")
-    if (weaponRarity) {
-        weaponRarity.innerHTML = inputWeaponRarity
-    }
-
-    // Update weapon text (only in back card) - preserve line breaks
-    let weaponText = document.getElementById("weaponText")
-    if (weaponText) {
-        weaponText.innerHTML = inputWeaponText.replace(/\n/g, '<br>')
-    }
-
-    // Update weapon type (only in back card)
-    let weaponType = document.getElementById("weaponType")
-    if (weaponType) {
-        weaponType.innerHTML = inputWeaponType
-    }
-
-    // Update front card footer (only if it exists)
-    let frontFooter = document.getElementsByClassName("weaponNameText")
-    for (var i = 0; i < frontFooter.length; i++) {
-        frontFooter[i].innerHTML = inputWeaponName;
-    }
-
-    // Render the cards to canvas after DOM updates
-    setTimeout(() => {
-        html2canvas(document.querySelector("#cardSave")).then(canvas => {
-            document.getElementById("outputCard").appendChild(canvas)
-            canvas.setAttribute('id', inputWeaponName || 'card');
-
-            // Hide the cardSave after rendering
-            document.getElementById("cardSave").style.display = "none"
-        });
-
-        document.getElementById("saveCard").style.display = "block"
-        document.getElementById("previewImg").style.display = "block"
-    }, 100);
-
+// Simple formatting (<b>, <i>, <u>) works in every field; anything else is shown as typed.
+function toCardHtml(text) {
+    const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return safe.replace(/&lt;(\/?)(b|i|u|em|strong|br)\s*\/?&gt;/gi, "<$1$2>").replace(/\n/g, "<br>");
 }
 
-
-
-function saveCard() {
-    let weaponName = document.getElementById("weaponName").innerHTML
-    var dataURL = document.getElementById(weaponName).toDataURL("image/jpeg")
-    downloadImage(dataURL, weaponName + '.jpeg');
+function updateCard() {
+    document.querySelectorAll("[data-from]").forEach((el) => {
+        const value = $(el.dataset.from).value.trim();
+        el.innerHTML = toCardHtml(value || el.dataset.ghost);
+        el.classList.toggle("ghost", !value);
+    });
+    fitPicture();
+    checkFit();
 }
 
-
-function downloadImage(data, filename = weaponName.innerHTML + '.jpeg') {
-    var a = document.createElement('a');
-    a.href = data;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
+function checkFit() {
+    const text = document.querySelector(".card-text");
+    const over = text.offsetTop + text.offsetHeight - text.parentElement.clientHeight;
+    const lines = Math.ceil((over - 4) / LINE);          // 4 px of that is only padding
+    const note = $("fitNote");
+    const message = lines > 0 ? `Too long for the card: the last ${lines === 1 ? "line is" : `${lines} lines are`} cut off.` : "";
+    if (note.textContent !== message) note.textContent = message;
+    note.classList.toggle("warn", lines > 0);
 }
-function uploadImage() {
-    const input = document.getElementById("uploadImage")
 
-    if (input.files) {
-        file = input.files
+/* ===== Picture ===== */
+
+// Sized here rather than with object-fit, which html2canvas ignores (it would stretch the picture).
+function fitPicture() {
+    const img = $("cardImage");
+    if (!img.naturalWidth || $("pictureCard").hidden) return;
+    const box = img.parentElement;
+    const scale = Math.min((box.clientWidth - 28) / img.naturalWidth, (box.clientHeight - 20) / img.naturalHeight);
+    img.style.width = `${img.naturalWidth * scale}px`;
+    img.style.height = `${img.naturalHeight * scale}px`;
+}
+
+function showPicture() {
+    const on = Boolean(picture.src);
+    $("pictureCard").hidden = !on;
+    $("emptySlot").hidden = on;
+    $("thumb").hidden = !on;
+    $("dropIcon").toggleAttribute("hidden", on);
+    $("removeImage").hidden = !on;
+    $("pictureText").textContent = on ? picture.name : "Choose a JPG or PNG, or drop it here";
+    updateCard();
+}
+
+function readFile(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+    });
+}
+
+async function usePicture(file) {
+    if (!file) return;
+    $("pictureNote").textContent = "";
+    try {
+        if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error("type");
+        const src = await readFile(file);
+        const test = new Image();
+        test.src = src;
+        await test.decode();                             // a broken file stops here and the old picture stays
+        $("cardImage").src = $("thumb").src = src;
+        await $("cardImage").decode();
+        Object.assign(picture, { name: file.name, src });
+        showPicture();
+    } catch {
+        $("pictureNote").textContent = `Couldn't open ${file.name}. Use a JPG or PNG picture.`;
+    }
+    $("uploadImage").value = "";                         // so the same file can be chosen again
+}
+
+function removePicture() {
+    Object.assign(picture, { name: "", src: "" });
+    $("cardImage").removeAttribute("src");
+    $("thumb").removeAttribute("src");
+    showPicture();
+    $("uploadImage").focus();
+}
+
+/* ===== Download ===== */
+
+async function saveCard() {
+    const button = $("saveCard");
+    if (button.getAttribute("aria-disabled") === "true") return;
+    button.setAttribute("aria-disabled", "true");
+    button.textContent = "Making the card…";
+    $("saveNote").textContent = "";
+    const press = document.createElement("div");
+    press.className = "press";
+    try {
+        await document.fonts.ready;
+        for (const id of picture.src ? ["textCard", "pictureCard"] : ["textCard"]) {
+            const copy = $(id).cloneNode(true);
+            copy.querySelectorAll(".ghost").forEach((el) => { el.textContent = ""; });
+            press.append(copy);
+        }
+        document.body.append(press);
+        await Promise.all([...press.querySelectorAll("img")].map((img) => img.decode()));
+        const canvas = await html2canvas(press, { scale: EXPORT_SCALE, backgroundColor: "#ffffff", logging: false });
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
+        if (!blob) throw new Error("no picture");
+        const link = document.createElement("a");
+        const name = $("inputWeaponName").value.replace(/<[^>]*>/g, "").replace(/[\\/:*?"<>|]/g, "").trim() || "card";
+        link.href = URL.createObjectURL(blob);
+        link.download = `${name}.jpeg`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        $("saveNote").textContent = `Saved as ${link.download}`;
+    } catch (error) {
+        console.error(error);
+        $("saveNote").textContent = "The card couldn't be made. Try again, or use a smaller picture.";
+    } finally {
+        press.remove();
+        button.textContent = "Download card";
+        button.removeAttribute("aria-disabled");
     }
 }
 
-function cardGenerator() {
-    var divToSet = document.getElementById("cardSave");
-    var cardElement = document.createElement("div");
-    var frontDiv = document.createElement("div");
-    var cardBody = document.createElement("div")
-    var weaponCardName = document.createElement("h3");
-    var weaponBodyList = document.createElement("ul");
-    var weaponBodyListItem = document.createElement("li");
-    var weaponBodyListBr = document.createElement("br");
-    var weaponCardTextP = document.createElement("p");
-    var weaponCardTypeB = document.createElement("b");
-    cardElement.setAttribute("class", "card card-left cardBlock class-1 select");
-    cardElement.setAttribute("id", "spellCard")
-    frontDiv.setAttribute("class", "front");
-    cardBody.setAttribute("class", "body")
-    weaponCardName.setAttribute("class", "srname")
-    weaponCardName.setAttribute("id", "weaponName")
-    weaponCardName.innerHTML = "Weapon Name"
-    weaponBodyList.setAttribute("class", "status lined")
-    weaponBodyListItem.setAttribute("id", "weaponRarity")
-    weaponBodyListItem.innerHTML = "Weapon Rarity"
-    weaponBodyListBr.setAttribute("clear", "all")
-    weaponCardTextP.setAttribute("id", "weaponText")
-    weaponCardTextP.setAttribute("class", "text")
-    weaponCardTextP.innerHTML = "Weapon Text Description"
-    weaponCardTypeB.setAttribute("class", "srclass")
-    weaponCardTypeB.setAttribute("id", "weaponType")
-    weaponCardTypeB.innerHTML = "Weapon Type"
-    divToSet.appendChild(cardElement)
-    cardElement.appendChild(frontDiv)
-    frontDiv.appendChild(cardBody)
-    cardBody.appendChild(weaponCardName)
-    cardBody.appendChild(weaponBodyList)
-    weaponBodyList.appendChild(weaponBodyListItem)
-    weaponBodyList.appendChild(weaponBodyListBr)
-    cardBody.appendChild(weaponCardTextP)
-    frontDiv.appendChild(weaponCardTypeB)
+/* ===== Layout: the cards fill the table ===== */
+
+function sizeCards() {
+    const table = document.querySelector(".table");
+    const style = getComputedStyle(table);
+    const width = $("spread").clientWidth;
+    const sideBySide = width >= 520;
+    const byWidth = sideBySide ? (width - 40 - 20) / 2 / CARD.width : (width - 20) / CARD.width;
+    let scale = Math.min(byWidth, sideBySide ? 2 : 1.4);
+    if (matchMedia("(min-width: 960px)").matches) {
+        const room = table.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 130;
+        scale = Math.min(scale, room / CARD.height);
+    }
+    $("spread").style.setProperty("--scale", Math.max(0.6, scale).toFixed(3));
 }
-function cardGeneratorFront(file) {
-    var divToSet = document.getElementById("cardSave");
-    var cardElement = document.createElement("div");
-    var frontDiv = document.createElement("div");
-    var cardBody = document.createElement("div")
-    var cardImage = document.createElement("img")
-    var weaponCardTextP = document.createElement("p");
-    cardElement.setAttribute("class", "card card-left cardBlock class-1 select");
-    cardElement.setAttribute("id", "spellCardA")
-    frontDiv.setAttribute("class", "front");
-    cardBody.setAttribute("class", "bodyImage")
-    weaponCardTextP.setAttribute("id", "weaponName")
-    weaponCardTextP.setAttribute("class", "weaponNameText")
-    cardImage.setAttribute("class", "itemImage")
-    cardImage.setAttribute("src", `${URL.createObjectURL(file[0])}`)
-    cardImage.setAttribute("alt", "Your Item")
-    divToSet.appendChild(cardElement)
-    cardElement.appendChild(frontDiv)
-    frontDiv.appendChild(cardBody)
-    cardBody.appendChild(cardImage)
-    cardBody.appendChild(weaponCardTextP)
+
+$("cardForm").addEventListener("input", (e) => { if (e.target.id !== "uploadImage") { $("saveNote").textContent = ""; updateCard(); } });
+$("cardForm").addEventListener("submit", (e) => e.preventDefault());
+$("uploadImage").addEventListener("change", (e) => usePicture(e.target.files[0]));
+$("removeImage").addEventListener("click", removePicture);
+$("saveCard").addEventListener("click", saveCard);
+
+// A picture can be dropped on the box or on the empty side of the card.
+for (const zone of [$("drop"), $("pictureSlot")]) {
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+    zone.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); usePicture(e.dataTransfer.files[0]); });
 }
+
+new ResizeObserver(sizeCards).observe(document.querySelector(".table"));
+document.fonts.ready.then(updateCard);                   // the fit depends on the card's own font
+sizeCards();
+updateCard();
